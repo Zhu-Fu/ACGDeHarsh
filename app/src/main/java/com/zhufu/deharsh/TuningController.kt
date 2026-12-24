@@ -39,29 +39,36 @@ object TuningController {
     fun refresh(context: Context) {
         val track = NowPlaying.read(context)
         if (track == null) {
-            // 读不到歌曲（未授权/没在播放）→ 不调音，完全 bypass
-            if (currentTrack != null || currentLevel != Level.OFF) {
+            // 读不到歌曲（没给通知使用权 / 当前没在播放）：
+            // 不要动档位！否则用户刚点的档位会在 1 秒内被重置成「关」。
+            if (currentTrack != null) {
                 currentTrack = null
-                currentLevel = Level.OFF
-                apply(Level.OFF)
+                DiagLog.log("TRACK", "失去播放信息（保持档位=${currentLevel.label}）")
                 notifyListeners()
             }
             return
         }
-        val changed = track.key != currentTrack?.key
-        currentTrack = track
-        if (changed) {
-            currentLevel = LevelStore.get(context, track.key)
+        if (track.key != currentTrack?.key) {
+            currentTrack = track
+            val saved = LevelStore.get(context, track.key)
+            currentLevel = saved
+            DiagLog.log("TRACK", "切歌: ${track.title} — ${track.artist} key=${track.key.take(8)} → 本地档位=${saved.label}")
+            apply(currentLevel)
+            notifyListeners()
         }
-        apply(currentLevel)
-        if (changed) notifyListeners()
     }
 
-    /** 用户点五档：立刻生效，并记到当前歌曲上 */
+    /** 用户点五档：立刻生效，并记到当前歌曲上（没识别到歌曲时只临时生效） */
     @Synchronized
     fun setLevel(context: Context, level: Level) {
         currentLevel = level
-        currentTrack?.let { track -> LevelStore.set(context, track.key, level) }
+        val track = currentTrack
+        if (track != null) {
+            LevelStore.set(context, track.key, level)
+            DiagLog.log("LEVEL", "手动设为 ${level.label}（已记到歌曲「${track.title}」）")
+        } else {
+            DiagLog.log("LEVEL", "手动设为 ${level.label}（未识别到歌曲，临时生效不保存）")
+        }
         apply(level)
         notifyListeners()
     }

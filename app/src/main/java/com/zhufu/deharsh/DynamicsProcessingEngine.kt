@@ -36,10 +36,14 @@ class DynamicsProcessingEngine {
             ).setPreEqAllChannelsTo(eq).build()
 
             // priority = 0；audioSession = 0 → 挂到全局输出混音
-            effect = DynamicsProcessing(0, 0, config)
+            val dp = DynamicsProcessing(0, 0, config)
+            effect = dp
             applied = null
+            val en = runCatching { dp.getEnabled() }.getOrDefault(false)
+            DiagLog.log("DP", "挂载成功 session=0 bands=$bandCount enabled=$en")
             true
         } catch (t: Throwable) {
+            DiagLog.log("DP", "挂载失败: ${t.javaClass.simpleName}: ${t.message}")
             Log.e(TAG, "attach failed", t)
             false
         }
@@ -64,8 +68,17 @@ class DynamicsProcessingEngine {
                 }
             }
             applied = profile.level
+            // 读回校验：第 7 段（4.4–5.8 kHz）增益是否真的写进引擎
+            val rb = runCatching { dp.getPreEqBandByChannelIndex(0, 7) }.getOrNull()
+            val en = runCatching { dp.getEnabled() }.getOrDefault(false)
+            val rbText = if (rb == null) "null" else String.format("%.2f", rb.gain)
+            DiagLog.log(
+                "DP",
+                "apply=${profile.level.label} enabled=$en 读回band7=${rbText}dB(期望${profile.gainsDb[7]}dB)"
+            )
             true
         } catch (t: Throwable) {
+            DiagLog.log("DP", "apply 失败: ${t.javaClass.simpleName}: ${t.message}")
             Log.e(TAG, "apply failed", t)
             false
         }

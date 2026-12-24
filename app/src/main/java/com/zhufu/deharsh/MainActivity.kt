@@ -2,6 +2,8 @@ package com.zhufu.deharsh
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -15,12 +17,19 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.min
 
 /**
- * V1 原型界面：显示当前播放歌曲、五档按钮（较少/少/中/多/关）、
- * 简化的频谱高亮 3.8–7.2 kHz。
+ * 测试版界面：显示当前播放歌曲、五档按钮（较少/少/中/多/关）、实时频谱（高亮 3.8–7.2 kHz）、
+ * 调音前后频响对比图、诊断状态行、日志报告导出。
  */
 class MainActivity : Activity() {
 
@@ -28,15 +37,24 @@ class MainActivity : Activity() {
     private lateinit var levelView: TextView
     private lateinit var statusView: TextView
     private lateinit var engineView: TextView
+    private lateinit var diagView: TextView
     private lateinit var spectrum: SpectrumView
+    private lateinit var chart: ResponseChartView
 
     private val buttons = LinkedHashMap<Level, Button>()
     private val handler = Handler(Looper.getMainLooper())
     private var visualizer: Visualizer? = null
+    private var audioPermissionRequested = false
 
     private val ticker = object : Runnable {
         override fun run() {
             TuningController.refresh(this@MainActivity)
+            if (visualizer == null &&
+                checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            ) {
+                setupVisualizer()
+            }
+            render()
             handler.postDelayed(this, 1000)
         }
     }
@@ -45,11 +63,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DiagLog.log("APP", "启动 v${appVersion()} 设备=${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} Android ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
         setContentView(buildUi())
     }
 
     override fun onResume() {
         super.onResume()
+        DiagLog.log("PERM", "通知使用权=${NowPlaying.isListenerEnabled(this)} 录音权限=${checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED}")
         TuningController.addListener(onChange)
         handler.post(ticker)
         setupVisualizer()
@@ -67,16 +87,20 @@ class MainActivity : Activity() {
         visualizer = null
     }
 
+    private fun appVersion(): String = runCatching {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    }.getOrDefault("?")
+
     // ---------- UI ----------
 
     private fun buildUi(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0E1216"))
-            setPadding(dp(20), dp(28), dp(20), dp(20))
+            setPadding(dp(20), dp(24), dp(20), dp(20))
         }
 
-        root.addView(label("ACG 去刺耳调音 · 原型 V1", 22f, Color.WHITE, bold = true))
+        root.addView(label("ACG 去刺耳调音 · 测试版", 22f, Color.WHITE, bold = true))
         root.addView(spacer(8))
 
         trackView = label("♪ 未检测到播放中的歌曲", 15f, Color.parseColor("#B8C4CC"))
@@ -85,7 +109,7 @@ class MainActivity : Activity() {
         levelView = label("当前档位：关", 15f, Color.parseColor("#FFB37A"))
         root.addView(levelView)
 
-        root.addView(spacer(16))
+        root.addView(spacer(14))
 
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val order = listOf(Level.LIGHTER, Level.LIGHT, Level.MEDIUM, Level.STRONG, Level.OFF)
@@ -103,7 +127,7 @@ class MainActivity : Activity() {
         }
         root.addView(row)
 
-        root.addView(spacer(12))
+        root.addView(spacer(10))
 
         statusView = label("通知使用权：未开启", 13f, Color.parseColor("#9AA8B2"))
         root.addView(statusView)
@@ -120,13 +144,42 @@ class MainActivity : Activity() {
         engineView = label("DynamicsProcessing：未挂载", 13f, Color.parseColor("#9AA8B2"))
         root.addView(engineView)
 
-        root.addView(spacer(16))
+        root.addView(spacer(14))
         root.addView(label("实时频谱（橙色 = 3.8–7.2 kHz 齿音/刺耳高发区）", 13f, Color.parseColor("#9AA8B2")))
 
         spectrum = SpectrumView(this)
-        root.addView(spectrum, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(180)))
+        root.addView(spectrum, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)))
 
-        return root
+        root.addView(spacer(14))
+        root.addView(label("频响对比：灰色虚线 = 调音前（0 dB 平直），橙色 = 调音后（当前档位）", 13f, Color.parseColor("#9AA8B2")))
+
+        chart = ResponseChartView(this)
+        root.addView(chart, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(150)))
+
+        root.addView(spacer(12))
+
+        diagView = label("诊断: -", 11f, Color.parseColor("#7F8C96"))
+        root.addView(diagView)
+
+        root.addView(Button(this).apply {
+            text = "导出日志报告（保存 + 分享）"
+            textSize = 14f
+            isAllCaps = false
+            setOnClickListener { exportReport() }
+        })
+
+        root.addView(Button(this).apply {
+            text = "复制诊断摘要到剪贴板"
+            textSize = 14f
+            isAllCaps = false
+            setOnClickListener { copySummary() }
+        })
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.parseColor("#0E1216"))
+            addView(root)
+        }
+        return scroll
     }
 
     private fun render() {
@@ -140,7 +193,7 @@ class MainActivity : Activity() {
         statusView.text = if (NowPlaying.isListenerEnabled(this)) {
             "通知使用权：已开启"
         } else {
-            "通知使用权：未开启（点下面按钮开启，返回后生效）"
+            "通知使用权：未开启（读不到歌名；开了才能按歌记住档位）"
         }
         engineView.text = TuningController.engineError
             ?: if (TuningController.engineAttached) "DynamicsProcessing：已挂载全局混音" else "DynamicsProcessing：未挂载"
@@ -151,37 +204,77 @@ class MainActivity : Activity() {
             b.isSelected = selected
             b.alpha = if (selected) 1f else 0.6f
         }
+
+        chart.setProfile(TuningProfile.of(TuningController.currentLevel))
+        diagView.text = DiagLog.stateLine(this)
     }
 
     private fun onLevelClick(level: Level) {
         TuningController.setLevel(this, level)
         if (TuningController.currentTrack == null) {
             val why = if (NowPlaying.isListenerEnabled(this)) {
-                "当前没有正在播放的歌曲（档位仅临时生效）"
+                "当前没有正在播放的歌曲（档位临时生效）"
             } else {
-                "先开启通知使用权，才能识别歌曲并记住档位（档位仅临时生效）"
+                "先开启通知使用权，才能识别歌曲并记住档位（档位临时生效）"
             }
             Toast.makeText(this, why, Toast.LENGTH_SHORT).show()
         }
         if (TuningController.engineError != null) {
             Toast.makeText(this, TuningController.engineError, Toast.LENGTH_SHORT).show()
         }
+        render()
+    }
+
+    // ---------- 日志报告 ----------
+
+    private fun exportReport() {
+        val report = DiagLog.buildReport(this)
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val dir = getExternalFilesDir(null) ?: filesDir
+        val file = File(dir, "ACGDeHarsh-report-$stamp.txt")
+        val saved = runCatching { file.writeText(report) }.isSuccess
+        DiagLog.log("REPORT", if (saved) "日志已写入 ${file.absolutePath}" else "写文件失败：${file.absolutePath}")
+        val share = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "ACGDeHarsh 测试日志报告")
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        try {
+            startActivity(Intent.createChooser(share, "分享日志报告"))
+            if (saved) Toast.makeText(this, "已保存：${file.absolutePath}", Toast.LENGTH_LONG).show()
+        } catch (t: Throwable) {
+            Toast.makeText(this, if (saved) "已保存：${file.absolutePath}" else "导出失败：${t.message}", Toast.LENGTH_LONG).show()
+        }
+        render()
+    }
+
+    private fun copySummary() {
+        val text = DiagLog.stateLine(this) + "\n\n" + DiagLog.snapshot().takeLast(4000)
+        val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("ACGDeHarsh 诊断", text))
+        Toast.makeText(this, "诊断摘要已复制", Toast.LENGTH_SHORT).show()
     }
 
     // ---------- 频谱 ----------
 
     private fun setupVisualizer() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            if (!audioPermissionRequested) {
+                audioPermissionRequested = true
+                DiagLog.log("VIS", "RECORD_AUDIO 未授权，请求权限")
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_RECORD_AUDIO)
+            }
             return
         }
         if (visualizer != null) return
         try {
             @Suppress("DEPRECATION")
             val v = Visualizer(0)
-            val maxSize = Visualizer.getCaptureSizeRange()[1]
-            v.setCaptureSize(if (maxSize >= 1024) 1024 else maxSize)
-            v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+            val size = min(1024, Visualizer.getCaptureSizeRange()[1])
+            val rSize = v.setCaptureSize(size)
+            DiagLog.captureSize = runCatching { v.getCaptureSize() }.getOrDefault(0)
+            val rate = min(Visualizer.getMaxCaptureRate(), 10000)
+            val rListener = v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(
                     visualizer: Visualizer?,
                     waveform: ByteArray?,
@@ -193,13 +286,35 @@ class MainActivity : Activity() {
                     fft: ByteArray?,
                     samplingRate: Int
                 ) {
-                    if (fft != null) spectrum.onFft(fft, samplingRate)
+                    if (fft == null) return
+                    DiagLog.fftCallbacks++
+                    DiagLog.fftSamplingRate = samplingRate
+                    DiagLog.fftLastAt = System.currentTimeMillis()
+                    var peak = 0
+                    for (b in fft) {
+                        val a = abs(b.toInt())
+                        if (a > peak) peak = a
+                    }
+                    DiagLog.fftPeakRaw = peak
+                    val n = DiagLog.fftCallbacks
+                    if (n == 1L || n == 10L || n % 200L == 0L) {
+                        DiagLog.log("FFT", "回调#$n size=${fft.size} rate=$samplingRate peak=$peak")
+                    }
+                    spectrum.onFft(fft, samplingRate)
                 }
-            }, Visualizer.getMaxCaptureRate(), false, true)
-            v.setEnabled(true)
+            }, rate, false, true)
+            DiagLog.listenerResult = rListener
+            val rEnable = v.setEnabled(true)
+            DiagLog.enableResult = rEnable
+            DiagLog.visualizerState = "已启用"
             visualizer = v
+            DiagLog.log(
+                "VIS",
+                "初始化 OK size=$size setSize=$rSize capSize=${DiagLog.captureSize} listener=$rListener(rate=$rate) enable=$rEnable sampleRate=${runCatching { v.getSamplingRate() }.getOrDefault(-1)}"
+            )
         } catch (t: Throwable) {
-            engineView.text = "频谱不可用：${t.javaClass.simpleName}"
+            DiagLog.visualizerState = "初始化失败: ${t.javaClass.simpleName}"
+            DiagLog.log("VIS", "初始化失败: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 
@@ -209,11 +324,11 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_RECORD_AUDIO &&
-            grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) {
-            setupVisualizer()
+        if (requestCode == REQ_RECORD_AUDIO) {
+            audioPermissionRequested = false
+            val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+            DiagLog.log("VIS", "RECORD_AUDIO 授权结果=$granted")
+            if (granted) setupVisualizer()
         }
     }
 
