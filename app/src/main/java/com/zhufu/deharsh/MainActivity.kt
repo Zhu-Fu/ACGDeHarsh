@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.media.audiofx.Visualizer
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -53,6 +54,9 @@ class MainActivity : Activity() {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             ) {
                 setupVisualizer()
+            }
+            if (SpectrumFeed.active) {
+                spectrum.showExternalBars(SpectrumFeed.bars)
             }
             render()
             handler.postDelayed(this, 1000)
@@ -177,9 +181,9 @@ class MainActivity : Activity() {
         })
 
         val toneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((text, freq) in listOf("试听 5 kHz（2秒）" to 5000.0, "试听 1 kHz（2秒）" to 1000.0)) {
+        for ((toneText, freq) in listOf("试听 5 kHz（2秒）" to 5000.0, "试听 1 kHz（2秒）" to 1000.0)) {
             val b = Button(this).apply {
-                this.text = text
+                text = toneText
                 textSize = 14f
                 isAllCaps = false
                 setOnClickListener {
@@ -194,6 +198,25 @@ class MainActivity : Activity() {
             toneRow.addView(b, lp)
         }
         root.addView(toneRow)
+
+        root.addView(spacer(12))
+        root.addView(label("备用频谱：系统音频捕获（MediaProjection）。Visualizer 收不到数据时用它，每次开启需同意系统录屏授权。", 12f, Color.parseColor("#7F8C96")))
+
+        val capRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((capText, action) in listOf("开启系统音频频谱" to "start", "停止音频捕获" to "stop")) {
+            val b = Button(this).apply {
+                text = capText
+                textSize = 14f
+                isAllCaps = false
+                setOnClickListener {
+                    if (action == "start") startProjection() else stopProjection()
+                }
+            }
+            val lp = LinearLayout.LayoutParams(0, dp(52), 1f)
+            lp.setMargins(dp(2), 0, dp(2), 0)
+            capRow.addView(b, lp)
+        }
+        root.addView(capRow)
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0E1216"))
@@ -243,6 +266,42 @@ class MainActivity : Activity() {
             Toast.makeText(this, TuningController.engineError, Toast.LENGTH_SHORT).show()
         }
         render()
+    }
+
+    // ---------- 系统音频捕获（备用频谱） ----------
+
+    private fun startProjection() {
+        try {
+            val mpm = getSystemService(MediaProjectionManager::class.java)
+            @Suppress("DEPRECATION")
+            startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+        } catch (t: Throwable) {
+            DiagLog.log("CAP", "请求录屏授权失败: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    private fun stopProjection() {
+        try {
+            stopService(Intent(this, PlaybackCaptureService::class.java))
+            DiagLog.log("CAP", "请求停止系统音频捕获")
+        } catch (t: Throwable) {
+            DiagLog.log("CAP", "停止失败: ${t.message}")
+        }
+    }
+
+    @Deprecated("Activity 的旧 API，这边只用它拿 MediaProjection 授权结果")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_PROJECTION) return
+        if (resultCode == RESULT_OK && data != null) {
+            DiagLog.log("CAP", "录屏授权通过，启动捕获服务")
+            val i = Intent(this, PlaybackCaptureService::class.java)
+                .putExtra(PlaybackCaptureService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(PlaybackCaptureService.EXTRA_DATA, data)
+            startForegroundService(i)
+        } else {
+            DiagLog.log("CAP", "录屏授权取消/拒绝 (resultCode=$resultCode)")
+        }
     }
 
     // ---------- 日志报告 ----------
@@ -352,7 +411,7 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    spectrum.onFft(fft, rateHz)
+                    if (!SpectrumFeed.active) spectrum.onFft(fft, rateHz)
                 }
             }, rate, true, true)
             DiagLog.listenerResult = rListener
@@ -408,5 +467,6 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_RECORD_AUDIO = 1001
+        private const val REQ_PROJECTION = 1002
     }
 }

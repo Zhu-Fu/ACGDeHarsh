@@ -56,6 +56,13 @@ object DiagLog {
             append(" | 引擎: ")
             if (TuningController.engineAttached) append("已挂载") else append("未挂载")
             TuningController.engineError?.let { append("（$it）") }
+            append(" | 系统音频捕获: ")
+            if (SpectrumFeed.active) {
+                val age = if (SpectrumFeed.lastUpdateAt == 0L) "从未" else "${(System.currentTimeMillis() - SpectrumFeed.lastUpdateAt) / 1000}秒前"
+                append("运行中(sr=${SpectrumFeed.sampleRate}, 最近更新: $age)")
+            } else {
+                append("关")
+            }
             append(" | 通知使用权: ${NowPlaying.isListenerEnabled(context)}")
             append(" | 歌曲: ${track?.title ?: "-"}")
             append(" | 档位: ${TuningController.currentLevel.label}")

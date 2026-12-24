@@ -54,6 +54,14 @@ class SpectrumView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** 由系统音频捕获（MediaProjection）直接喂 64 条 0..1 的柱状值 */
+    fun showExternalBars(values: FloatArray) {
+        for (i in bars.indices) {
+            bars[i] = if (i < values.size) values[i] else 0f
+        }
+        invalidate()
+    }
+
     /** 第 b 条柱的起始频率（20 Hz ~ 20 kHz 对数分布） */
     private fun freqAt(b: Int): Float =
         (20.0 * 1000.0.pow(b.toDouble() / BAR_COUNT)).toFloat()
