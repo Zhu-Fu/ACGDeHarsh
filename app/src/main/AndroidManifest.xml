@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Visualizer 实时频谱需要；不录音、不上传 -->
+    <!-- Visualizer 实时波形需要；不录音、不上传 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- 备用频谱：MediaProjection 的音频播放捕获（Android 14+ 需要 mediaProjection 前台服务） -->

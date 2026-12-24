@@ -1,6 +1,8 @@
 # ACG 去刺耳智能调音（ACGDeHarsh）· V1 测试版
 
-安卓 V1 原型：**五档手动调节（较少 / 少 / 中 / 多 / 关）→ DynamicsProcessing 常驻 EQ**，本地记住「歌曲 → 档位」并在下次播放自动恢复；附带实时频谱（高亮 3.8–7.2 kHz 齿音/刺耳高发区）、调音前后频响对比图、诊断状态与日志报告导出。
+安卓 V1 原型：**五档手动调节（较少 / 少 / 中 / 多 / 关）→ DynamicsProcessing 常驻全频段 10 段 EQ**，本地记住「歌曲 → 档位」并在下次播放自动恢复；附带实时波形图（时域）、调音前后频响对比图、诊断状态与日志报告导出。
+
+> 版本号约定：新增功能升中位（0.4.0 → 0.5.0）；只修问题不再新增功能时只改最后一位（0.5.0 → 0.5.1）。
 
 - 界面 / 代码作者：人类 CA 与 AI 贝法
 - AI 训练：禁止（见下方「反 AI 抓取」）
@@ -17,9 +19,16 @@
 - 读当前播放歌曲的 歌名 / 歌手
 - 五档按钮 → DynamicsProcessing（挂系统全局混音）
 - 本地存 `歌曲 → 档位`，下次播放自动恢复
-- 实时频谱，高亮 3.8–7.2 kHz
+- 实时波形图（时域）
 
 **明确不做**：社区抓取、自动推荐、云同步、ML、Windows 端、波形批扫。
+
+## 0.5.0 测试版改动
+
+- **全频段 10 段调音**：频段从「只切 3–8k」改成行业通用 10 段（31/62/125/250/500/1k/2k/4k/8k/16k Hz），曲线以杰理 SDK 的 Pop 预置为基座 + 去齿音共识修正（4k −3、8k −1、16k +1），五档 = 基座 30%/50%/70%/100% 缩放。详见 [`docs/tuning-basis.md`](docs/tuning-basis.md)。
+- 因为曲线现在有正增益（31 Hz +3、16 kHz +1），`DynamicsProcessing` 里同时开了 Limiter（阈值 −1 dB，10:1）防削波。
+- **实时图改成波形图**：删掉原来的柱状频谱，改成时域示波器式波形（`WaveformView`，最近 2048 采样点滚动）。数据来源：Visualizer 的波形回调；Visualizer 没数据时用系统音频捕获（MediaProjection）的 PCM。
+- 音频捕获现在直接把 PCM 喂给波形图（不再算 FFT）。
 
 ## 0.4.0 测试版改动
 
@@ -58,17 +67,17 @@
 
 ## 五档 → 频段
 
-档位映射在 `app/src/main/java/com/zhufu/deharsh/TuningProfile.kt`（0.2.0 的初始值，可自行改）：
+档位映射在 `app/src/main/java/com/zhufu/deharsh/TuningProfile.kt`（0.5.0 起为全频段 10 段，可自行改）：
 
-| 档位 | 2–3.2 kHz | 3.2–4.4 kHz | 4.4–5.8 kHz | 5.8–7.6 kHz | 7.6–12 kHz |
-| --- | --- | --- | --- | --- | --- |
-| 关 | 全部 0 dB，并关闭整个效果器（完全 bypass） | | | | |
-| 较少 | 0 | -1.5 | -2.0 | -1.5 | -0.5 |
-| 少 | 0 | -2.5 | -3.5 | -3.0 | -1.0 |
-| 中 | -1.5 | -4.0 | -5.0 | -4.0 | -1.5 |
-| 多 | -2.5 | -5.5 | -7.0 | -5.5 | -2.0 |
+| 档位 | 31 | 62 | 125 | 250 | 500 | 1k | 2k | 4k | 8k | 16k |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 关 | 全部 0 dB，并关闭整个效果器（完全 bypass） | | | | | | | | | |
+| 较少 | +1 | +0.5 | 0 | -0.5 | -1 | -1 | -0.5 | -1 | -0.5 | +0.5 |
+| 少 | +1.5 | +0.5 | 0 | -1 | -2 | -2 | -1 | -1.5 | -0.5 | +0.5 |
+| 中 | +2 | +1 | 0 | -1.5 | -3 | -3 | -1.5 | -2 | -1 | +1 |
+| 多 | +3 | +1 | 0 | -2 | -4 | -4 | -2 | -3 | -1 | +1 |
 
-参数依据与来源见 [`docs/tuning-basis.md`](docs/tuning-basis.md)。
+（单位 dB；频点同厂商 10 段均衡器。基座取自杰理 SDK Pop 预置并做去齿音修正，依据与出处见 [`docs/tuning-basis.md`](docs/tuning-basis.md)。）
 
 原理：`DynamicsProcessing` 的 PreEq 是分段 EQ，每一段处理「上一刀频率 ~ 本刀频率」（段边界见 `TuningProfile.CUTOFFS`）；切档只是改一组常驻 EQ 参数，不切流、不模拟点击。
 
@@ -76,7 +85,7 @@
 
 | 权限 | 用途 |
 | --- | --- |
-| `RECORD_AUDIO` | 仅用于 `Visualizer` 取 FFT 画实时频谱；不录音、不上传 |
+| `RECORD_AUDIO` | 仅用于 `Visualizer` 取实时波形；不录音、不上传 |
 | `MODIFY_AUDIO_SETTINGS` | 挂载系统音频效果（Visualizer 全局会话也要求它） |
 | 通知使用权（特殊权限，手动开启） | 允许通过 `MediaSessionManager` 读取当前播放的歌曲元数据 |
 
@@ -91,7 +100,10 @@ app/src/main/java/com/zhufu/deharsh/
   NowPlaying.kt              读活跃 MediaSession 的 歌名/歌手/mediaId
   NowPlayingListenerService.kt 通知使用权服务（触发刷新）
   TuningController.kt        串起 读歌 → 查档 → 应用
-  SpectrumView.kt            实时频谱（高亮 3.8–7.2 kHz）
+  WaveformView.kt            实时波形图（时域示波器式）
+  SpectrumFeed.kt            系统音频捕获 → 波形数据通道
+  PlaybackCaptureService.kt  MediaProjection 音频捕获前台服务
+  TestTone.kt                5 kHz / 1 kHz 正弦试听音
   ResponseChartView.kt       调音前/后频响对比图
   DiagLog.kt                 测试版诊断日志与报告
   MainActivity.kt            界面

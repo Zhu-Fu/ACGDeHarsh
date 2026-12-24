@@ -26,14 +26,18 @@ class DynamicsProcessingEngine {
             for (i in 0 until bandCount) {
                 eq.setBand(i, DynamicsProcessing.EqBand(true, TuningProfile.CUTOFFS[i], 0f))
             }
+            // 曲线有正增益（31 Hz +3 dB 等），开 limiter 防削波：阈值 -1 dB，10:1
+            val limiter = DynamicsProcessing.Limiter(
+                true, true, 0, 1f, 60f, 10f, -1f, 0f
+            )
             val config = DynamicsProcessing.Config.Builder(
                 DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
                 2,                  // channelCount（系统会按实际输出通道数适配）
                 true, bandCount,    // preEq 启用 + 段数
                 false, 0,           // mbc 不用
                 false, 0,           // postEq 不用
-                false               // limiter 不用
-            ).setPreEqAllChannelsTo(eq).build()
+                true                // limiter 用来防削波
+            ).setPreEqAllChannelsTo(eq).setLimiterAllChannelsTo(limiter).build()
 
             // priority = 0；audioSession = 0 → 挂到全局输出混音
             val dp = DynamicsProcessing(0, 0, config)

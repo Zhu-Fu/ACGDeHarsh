@@ -1,39 +1,44 @@
 package com.zhufu.deharsh
 
 /**
- * V1 档位 → DynamicsProcessing PreEq 参数映射。
+ * 全频段调音（0.5.0 起）。
  *
- * PreEq 是分段 EQ：第 i 段处理「前一刀频率 ~ 本刀频率」的频段（见 CUTOFFS）。
- * 只衰减 3.2–7.6 kHz 齿音/刺耳高发区（第 6/7/8 段），7.6–12 kHz 轻微收尾，其余不动。
- * 0.2.0 起把衰减幅度调大了一档，方便真机听出差别；依据听感自己改 gainsDb 即可。
+ * 频段结构照搬业界/厂商通用的 10 段均衡器频点（31 / 62 / 125 / 250 / 500 / 1k / 2k / 4k / 8k / 16k Hz），
+ * CUTOFFS 取相邻频点的几何中点，让每个 PreEq 段正好以对应频点为中心。
+ *
+ * 基础曲线 = 杰理 SDK 出厂预置 Pop（流行）预设 + 去齿音共识修正：
+ *   Pop 原有:  31:+3, 62:+1, 125:0, 250:-2, 500:-4, 1k:-4, 2k:-2, 4k:0, 8k:+1, 16k:+2
+ *   去刺耳修正: 4k 0 → -3（4–6k 往下拉）, 8k +1 → -1（8k 别过亮）, 16k +2 → +1（留一点空气感）
+ *   得到基座:  +3, +1, 0, -2, -4, -4, -2, -3, -1, +1
+ * 五档就是这条基座按 30% / 50% / 70% / 100% 缩放（关 = bypass）。
+ * 依据与出处见 docs/tuning-basis.md。
  */
 class TuningProfile(val level: Level, val gainsDb: FloatArray) {
 
     companion object {
         /**
-         * 各段的上限频率（Hz），必须单调递增。
-         * 段 0: 0–80；1: 80–250；2: 250–500；3: 500–1000；4: 1000–2000；
-         * 5: 2000–3200；6: 3200–4400；7: 4400–5800；8: 5800–7600；
-         * 9: 7600–12000；10: 12000–20000
+         * 10 段截止频率（Hz）= 相邻频点几何中点：
+         * 44(≈31) 88(≈62) 177(≈125) 354(≈250) 707(≈500) 1414(≈1k) 2828(≈2k) 5657(≈4k) 11314(≈8k) 20000(≈16k)
          */
         val CUTOFFS = floatArrayOf(
-            80f, 250f, 500f, 1000f, 2000f, 3200f, 4400f, 5800f, 7600f, 12000f, 20000f
+            44f, 88f, 177f, 354f, 707f, 1414f, 2828f, 5657f, 11314f, 20000f
         )
 
-        private fun gains(vararg hot: Pair<Int, Float>): FloatArray {
-            val g = FloatArray(CUTOFFS.size)
-            for ((band, db) in hot) g[band] = db
-            return g
-        }
+        private val BASE = floatArrayOf(
+            // 31   62  125  250  500   1k   2k   4k   8k  16k
+            3f, 1f, 0f, -2f, -4f, -4f, -2f, -3f, -1f, 1f
+        )
+
+        private val LIGHTER = floatArrayOf(1f, 0.5f, 0f, -0.5f, -1f, -1f, -0.5f, -1f, -0.5f, 0.5f)
+        private val LIGHT = floatArrayOf(1.5f, 0.5f, 0f, -1f, -2f, -2f, -1f, -1.5f, -0.5f, 0.5f)
+        private val MEDIUM = floatArrayOf(2f, 1f, 0f, -1.5f, -3f, -3f, -1.5f, -2f, -1f, 1f)
 
         fun of(level: Level): TuningProfile = when (level) {
             Level.OFF -> TuningProfile(level, FloatArray(CUTOFFS.size))
-
-            // 主刀 4.4–5.8k（社区共识 4–6k 往下拉），6–7.6k 次刀，8k 以上留空气感；依据见 docs/tuning-basis.md
-            Level.LIGHTER -> TuningProfile(level, gains(6 to -1.5f, 7 to -2.0f, 8 to -1.5f, 9 to -0.5f))
-            Level.LIGHT -> TuningProfile(level, gains(6 to -2.5f, 7 to -3.5f, 8 to -3.0f, 9 to -1.0f))
-            Level.MEDIUM -> TuningProfile(level, gains(5 to -1.5f, 6 to -4.0f, 7 to -5.0f, 8 to -4.0f, 9 to -1.5f))
-            Level.STRONG -> TuningProfile(level, gains(5 to -2.5f, 6 to -5.5f, 7 to -7.0f, 8 to -5.5f, 9 to -2.0f))
+            Level.LIGHTER -> TuningProfile(level, LIGHTER)
+            Level.LIGHT -> TuningProfile(level, LIGHT)
+            Level.MEDIUM -> TuningProfile(level, MEDIUM)
+            Level.STRONG -> TuningProfile(level, BASE)
         }
     }
 }

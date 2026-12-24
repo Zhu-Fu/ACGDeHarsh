@@ -16,7 +16,7 @@ import kotlin.math.ln
  * - 灰色虚线 = 调音前（0 dB 平直）
  * - 橙色实线 = 调音后（当前档位 PreEq 各段增益）
  * - 半透明橙区 = 3.8–7.2 kHz 齿音/刺耳高发区
- * X 轴：20 Hz–20 kHz 对数；Y 轴：+1 dB（上）到 −8 dB（下）。
+ * X 轴：20 Hz–20 kHz 对数；Y 轴：+4 dB（上）到 −6 dB（下）。
  */
 class ResponseChartView @JvmOverloads constructor(
     context: Context,
@@ -62,10 +62,10 @@ class ResponseChartView @JvmOverloads constructor(
     private fun xFor(freq: Float, w: Float): Float =
         ((ln(freq.toDouble()) - logMin) / (logMax - logMin)).toFloat() * w
 
-    /** dB → y：+1 dB 在顶部，−8 dB 在底部 */
+    /** dB → y：+4 dB 在顶部，−6 dB 在底部 */
     private fun yFor(db: Float, h: Float): Float {
-        val top = 1f
-        val bottom = -8f
+        val top = 4f
+        val bottom = -6f
         val t = (top - db) / (top - bottom)
         return t.coerceIn(0f, 1f) * h
     }

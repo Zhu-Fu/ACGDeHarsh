@@ -39,7 +39,7 @@ class MainActivity : Activity() {
     private lateinit var statusView: TextView
     private lateinit var engineView: TextView
     private lateinit var diagView: TextView
-    private lateinit var spectrum: SpectrumView
+    private lateinit var waveform: WaveformView
     private lateinit var chart: ResponseChartView
 
     private val buttons = LinkedHashMap<Level, Button>()
@@ -54,9 +54,6 @@ class MainActivity : Activity() {
                 checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
             ) {
                 setupVisualizer()
-            }
-            if (SpectrumFeed.active) {
-                spectrum.showExternalBars(SpectrumFeed.bars)
             }
             render()
             handler.postDelayed(this, 1000)
@@ -76,6 +73,7 @@ class MainActivity : Activity() {
         DiagLog.log("PERM", "通知使用权=${NowPlaying.isListenerEnabled(this)} 录音权限=${checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED}")
         TuningController.addListener(onChange)
         handler.post(ticker)
+        SpectrumFeed.onWave = { w -> runOnUiThread { waveform.pushFloats(w) } }
         setupVisualizer()
     }
 
@@ -83,6 +81,7 @@ class MainActivity : Activity() {
         super.onPause()
         handler.removeCallbacks(ticker)
         TuningController.removeListener(onChange)
+        SpectrumFeed.onWave = null
     }
 
     override fun onDestroy() {
@@ -150,10 +149,10 @@ class MainActivity : Activity() {
         root.addView(engineView)
 
         root.addView(spacer(14))
-        root.addView(label("实时频谱（橙色 = 3.8–7.2 kHz 齿音/刺耳高发区）", 13f, Color.parseColor("#9AA8B2")))
+        root.addView(label("实时波形（时域示波器式，随声音实时变化）", 13f, Color.parseColor("#9AA8B2")))
 
-        spectrum = SpectrumView(this)
-        root.addView(spectrum, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)))
+        waveform = WaveformView(this)
+        root.addView(waveform, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)))
 
         root.addView(spacer(14))
         root.addView(label("频响对比：灰色虚线 = 调音前（0 dB 平直），橙色 = 调音后（当前档位）", 13f, Color.parseColor("#9AA8B2")))
@@ -367,6 +366,7 @@ class MainActivity : Activity() {
                         if (dev > peak) peak = dev
                     }
                     DiagLog.wavePeakRaw = peak
+                    if (!SpectrumFeed.active) this@MainActivity.waveform.pushBytes(waveform)
                     val wn = DiagLog.waveCallbacks
                     if (wn == 1L || wn == 10L || wn % 200L == 0L) {
                         DiagLog.log(
@@ -411,7 +411,6 @@ class MainActivity : Activity() {
                             }
                         }
                     }
-                    if (!SpectrumFeed.active) spectrum.onFft(fft, rateHz)
                 }
             }, rate, true, true)
             DiagLog.listenerResult = rListener

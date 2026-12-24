@@ -129,8 +129,11 @@ class PlaybackCaptureService : Service() {
                 if (a > peak) peak = a
             }
             if (peak > peakAll) peakAll = peak
-            SpectrumFeed.bars = Fft.barsFromSamples(buf, SAMPLE_RATE)
+            val wave = FloatArray(buf.size)
+            for (i in 0 until read) wave[i] = buf[i] / 32768f
+            SpectrumFeed.wave = wave
             SpectrumFeed.lastUpdateAt = System.currentTimeMillis()
+            SpectrumFeed.onWave?.invoke(wave)
             blocks++
             if (blocks == 1 || blocks % 200 == 0) {
                 DiagLog.log("CAP", "读数块#$blocks 峰值=$peakAll")
