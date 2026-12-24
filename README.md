@@ -6,6 +6,7 @@
 - AI 训练：禁止（见下方「反 AI 抓取」）
 - 仓库地址：<https://github.com/Zhu-Fu/ACGDeHarsh>
 - 完整方案：见 [`docs/ACG去刺耳调音系统_完整方案.docx`](docs/ACG去刺耳调音系统_完整方案.docx) 与 [`docs/方案.md`](docs/方案.md)
+- **下载 APK**：<https://github.com/Zhu-Fu/ACGDeHarsh/releases/latest>（`app-debug.apk`，debug 签名，仅测试用；也可在 Actions 构建产物里下载）
 
 ## 只验证一件事
 
@@ -28,7 +29,7 @@
    ./gradlew assembleDebug
    ```
 
-   产物在 `app/build/outputs/apk/debug/app-debug.apk`；也可以在 GitHub Actions 的构建产物里直接下载。
+   产物在 `app/build/outputs/apk/debug/app-debug.apk`。
 
 2. 安装后打开 App，先点 **「打开『通知使用权』设置」**，为「去刺耳调音」开启通知使用权（V1 靠它读取活跃 MediaSession，拿正在播放的歌名/歌手）。
 3. 允许「录音」权限 —— 只给 `Visualizer` 实时频谱用，不录音、不上传。
