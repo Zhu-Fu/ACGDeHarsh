@@ -29,11 +29,11 @@ class TuningProfile(val level: Level, val gainsDb: FloatArray) {
         fun of(level: Level): TuningProfile = when (level) {
             Level.OFF -> TuningProfile(level, FloatArray(CUTOFFS.size))
 
-            //              3.2–4.4  4.4–5.8  5.8–7.6  7.6–12k
+            // 3.2–4.4 / 4.4–5.8 / 5.8–7.6 为齿音高发区，7.6–12k 收尾，2–3.2k 略收刺耳感（依据见 docs/tuning-basis.md）
             Level.LIGHTER -> TuningProfile(level, gains(6 to -1.5f, 7 to -2.0f, 8 to -2.0f, 9 to -1.0f))
             Level.LIGHT -> TuningProfile(level, gains(6 to -2.5f, 7 to -3.5f, 8 to -3.5f, 9 to -1.5f))
-            Level.MEDIUM -> TuningProfile(level, gains(5 to -1.0f, 6 to -4.0f, 7 to -5.0f, 8 to -5.0f, 9 to -2.0f))
-            Level.STRONG -> TuningProfile(level, gains(5 to -1.5f, 6 to -5.0f, 7 to -7.0f, 8 to -7.0f, 9 to -2.5f))
+            Level.MEDIUM -> TuningProfile(level, gains(5 to -1.5f, 6 to -4.0f, 7 to -5.0f, 8 to -5.0f, 9 to -2.0f))
+            Level.STRONG -> TuningProfile(level, gains(5 to -2.5f, 6 to -5.5f, 7 to -7.0f, 8 to -7.0f, 9 to -2.5f))
         }
     }
 }

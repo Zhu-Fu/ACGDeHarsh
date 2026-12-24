@@ -83,6 +83,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        TestTone.stop()
         visualizer?.release()
         visualizer = null
     }
@@ -174,6 +175,25 @@ class MainActivity : Activity() {
             isAllCaps = false
             setOnClickListener { copySummary() }
         })
+
+        val toneRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((text, freq) in listOf("试听 5 kHz（2秒）" to 5000.0, "试听 1 kHz（2秒）" to 1000.0)) {
+            val b = Button(this).apply {
+                this.text = text
+                textSize = 14f
+                isAllCaps = false
+                setOnClickListener {
+                    if (TestTone.play(freq, 2.0)) {
+                        handler.postDelayed({ TestTone.stop() }, 2300)
+                        render()
+                    }
+                }
+            }
+            val lp = LinearLayout.LayoutParams(0, dp(52), 1f)
+            lp.setMargins(dp(2), 0, dp(2), 0)
+            toneRow.addView(b, lp)
+        }
+        root.addView(toneRow)
 
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.parseColor("#0E1216"))
@@ -279,7 +299,23 @@ class MainActivity : Activity() {
                     visualizer: Visualizer?,
                     waveform: ByteArray?,
                     samplingRate: Int
-                ) = Unit
+                ) {
+                    if (waveform == null) return
+                    DiagLog.waveCallbacks++
+                    var peak = 0
+                    for (b in waveform) {
+                        val dev = abs((b.toInt() and 0xFF) - 128)
+                        if (dev > peak) peak = dev
+                    }
+                    DiagLog.wavePeakRaw = peak
+                    val wn = DiagLog.waveCallbacks
+                    if (wn == 1L || wn == 10L || wn % 200L == 0L) {
+                        DiagLog.log(
+                            "WAVE",
+                            "回调#$wn size=${waveform.size} rate=${normalizeRate(samplingRate)}Hz peakDev=$peak"
+                        )
+                    }
+                }
 
                 override fun onFftDataCapture(
                     visualizer: Visualizer?,
@@ -287,8 +323,10 @@ class MainActivity : Activity() {
                     samplingRate: Int
                 ) {
                     if (fft == null) return
+                    val rateHz = normalizeRate(samplingRate)
                     DiagLog.fftCallbacks++
-                    DiagLog.fftSamplingRate = samplingRate
+                    DiagLog.fftSamplingRate = rateHz
+                    DiagLog.fftSamplingRateRaw = samplingRate
                     DiagLog.fftLastAt = System.currentTimeMillis()
                     var peak = 0
                     for (b in fft) {
@@ -298,12 +336,28 @@ class MainActivity : Activity() {
                     DiagLog.fftPeakRaw = peak
                     val n = DiagLog.fftCallbacks
                     if (n == 1L || n == 10L || n % 200L == 0L) {
-                        DiagLog.log("FFT", "回调#$n size=${fft.size} rate=$samplingRate peak=$peak")
+                        DiagLog.log(
+                            "FFT",
+                            "回调#$n size=${fft.size} rate=${rateHz}Hz(原始$samplingRate) peak=$peak"
+                        )
                     }
-                    spectrum.onFft(fft, samplingRate)
+                    if (n % 100L == 0L && visualizer != null) {
+                        runCatching {
+                            val m = Visualizer.MeasurementPeakRms()
+                            val rc = visualizer.getMeasurementPeakRms(m)
+                            DiagLog.measurePeakMb = m.mPeak
+                            DiagLog.measureRmsMb = m.mRms
+                            if (n % 400L == 0L) {
+                                DiagLog.log("VIS", "measure rc=$rc peak=${m.mPeak}mB rms=${m.mRms}mB")
+                            }
+                        }
+                    }
+                    spectrum.onFft(fft, rateHz)
                 }
-            }, rate, false, true)
+            }, rate, true, true)
             DiagLog.listenerResult = rListener
+            val rMode = runCatching { v.setMeasurementMode(Visualizer.MEASUREMENT_MODE_PEAK_RMS) }.getOrDefault(-1)
+            DiagLog.log("VIS", "setDataCaptureListener=$rListener setMeasurementMode=$rMode")
             val rEnable = v.setEnabled(true)
             DiagLog.enableResult = rEnable
             DiagLog.visualizerState = "已启用"
@@ -348,6 +402,9 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+
+    /** Visualizer 的采样率单位是 mHz（48000000 = 48000 Hz），个别机型直接给 Hz，这里统一成 Hz */
+    private fun normalizeRate(rate: Int): Int = if (rate >= 100000) rate / 1000 else rate
 
     companion object {
         private const val REQ_RECORD_AUDIO = 1001

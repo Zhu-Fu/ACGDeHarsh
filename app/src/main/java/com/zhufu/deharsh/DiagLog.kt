@@ -21,12 +21,17 @@ object DiagLog {
     // ---- 频谱诊断状态（由 MainActivity 更新） ----
     @Volatile var visualizerState: String = "未初始化"
     @Volatile var fftCallbacks: Long = 0
-    @Volatile var fftSamplingRate: Int = -1
+    @Volatile var fftSamplingRate: Int = -1        // 已换算成 Hz
+    @Volatile var fftSamplingRateRaw: Int = -1     // 系统原始值（mHz）
     @Volatile var fftPeakRaw: Int = 0
     @Volatile var fftLastAt: Long = 0
     @Volatile var captureSize: Int = 0
     @Volatile var listenerResult: Int = -999
     @Volatile var enableResult: Int = -999
+    @Volatile var waveCallbacks: Long = 0
+    @Volatile var wavePeakRaw: Int = 0
+    @Volatile var measurePeakMb: Int = -9999
+    @Volatile var measureRmsMb: Int = -9999
 
     fun log(tag: String, msg: String) {
         val line = "${timeFmt.format(Date())} [$tag] $msg"
@@ -46,7 +51,8 @@ object DiagLog {
         val track = TuningController.currentTrack
         val sec = if (fftLastAt == 0L) "从未" else "${(System.currentTimeMillis() - fftLastAt) / 1000} 秒前"
         return buildString {
-            append("频谱: $visualizerState（回调=$fftCallbacks 次，最近: $sec，采样率=$fftSamplingRate，原始峰值=$fftPeakRaw，size=$captureSize，listener=$listenerResult，enable=$enableResult）")
+            append("频谱: $visualizerState（FFT 回调=$fftCallbacks 次，最近: $sec，采样率=${fftSamplingRate}Hz（原始${fftSamplingRateRaw}），FFT峰值=$fftPeakRaw，size=$captureSize，listener=$listenerResult，enable=$enableResult")
+            append(" | WAVE 回调=$waveCallbacks 峰值=$wavePeakRaw | 测量 peak=${measurePeakMb}mB rms=${measureRmsMb}mB）")
             append(" | 引擎: ")
             if (TuningController.engineAttached) append("已挂载") else append("未挂载")
             TuningController.engineError?.let { append("（$it）") }
