@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private lateinit var chart: ResponseChartView
 
     private val buttons = LinkedHashMap<Level, Button>()
+    private val focusButtons = LinkedHashMap<Focus, Button>()
     private val handler = Handler(Looper.getMainLooper())
     private var visualizer: Visualizer? = null
     private var audioPermissionRequested = false
@@ -131,6 +132,24 @@ class MainActivity : Activity() {
         }
         root.addView(row)
 
+        root.addView(spacer(6))
+
+        // 音域特化：增强某一音域，同时削弱另外两个（再点一次取消）
+        val focusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((f, fText) in listOf(Focus.LOW to "低频特化", Focus.MID to "中频特化", Focus.HIGH to "高频特化")) {
+            val b = Button(this).apply {
+                text = fText
+                textSize = 14f
+                isAllCaps = false
+                setOnClickListener { onFocusClick(f) }
+            }
+            val lp = LinearLayout.LayoutParams(0, dp(48), 1f)
+            lp.setMargins(dp(2), 0, dp(2), 0)
+            focusRow.addView(b, lp)
+            focusButtons[f] = b
+        }
+        root.addView(focusRow)
+
         root.addView(spacer(10))
 
         statusView = label("通知使用权：未开启", 13f, Color.parseColor("#9AA8B2"))
@@ -149,7 +168,7 @@ class MainActivity : Activity() {
         root.addView(engineView)
 
         root.addView(spacer(14))
-        root.addView(label("实时波形（时域示波器式，随声音实时变化）", 13f, Color.parseColor("#9AA8B2")))
+        root.addView(label("实时波形（圆角柱状，随声音实时变化）", 13f, Color.parseColor("#9AA8B2")))
 
         waveform = WaveformView(this)
         root.addView(waveform, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(170)))
@@ -239,15 +258,21 @@ class MainActivity : Activity() {
         }
         engineView.text = TuningController.engineError
             ?: if (TuningController.engineAttached) "DynamicsProcessing：已挂载全局混音" else "DynamicsProcessing：未挂载"
-        levelView.text = "当前档位：${TuningController.currentLevel.label}"
+        levelView.text = "当前档位：${TuningController.currentLevel.label}" +
+            if (TuningController.currentFocus != Focus.NONE) " · ${TuningController.currentFocus.label}特化" else ""
 
         for ((lv, b) in buttons) {
             val selected = lv == TuningController.currentLevel
             b.isSelected = selected
             b.alpha = if (selected) 1f else 0.6f
         }
+        for ((f, b) in focusButtons) {
+            val selected = f == TuningController.currentFocus
+            b.isSelected = selected
+            b.alpha = if (selected) 1f else 0.6f
+        }
 
-        chart.setProfile(TuningProfile.of(TuningController.currentLevel))
+        chart.setProfile(TuningProfile.of(TuningController.currentLevel, TuningController.currentFocus))
         diagView.text = DiagLog.stateLine(this)
     }
 
@@ -264,6 +289,12 @@ class MainActivity : Activity() {
         if (TuningController.engineError != null) {
             Toast.makeText(this, TuningController.engineError, Toast.LENGTH_SHORT).show()
         }
+        render()
+    }
+
+    private fun onFocusClick(focus: Focus) {
+        val next = if (TuningController.currentFocus == focus) Focus.NONE else focus
+        TuningController.setFocus(this, next)
         render()
     }
 

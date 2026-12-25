@@ -66,6 +66,7 @@ object DiagLog {
             append(" | 通知使用权: ${NowPlaying.isListenerEnabled(context)}")
             append(" | 歌曲: ${track?.title ?: "-"}")
             append(" | 档位: ${TuningController.currentLevel.label}")
+            append(" | 音域特化: ${TuningController.currentFocus.label}")
         }
     }
 

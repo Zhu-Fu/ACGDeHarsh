@@ -13,7 +13,8 @@ import android.util.Log
 class DynamicsProcessingEngine {
 
     private var effect: DynamicsProcessing? = null
-    private var applied: Level? = null
+    private var appliedLevel: Level? = null
+    private var appliedGains: FloatArray? = null
 
     val isAttached: Boolean get() = effect != null
 
@@ -42,7 +43,8 @@ class DynamicsProcessingEngine {
             // priority = 0；audioSession = 0 → 挂到全局输出混音
             val dp = DynamicsProcessing(0, 0, config)
             effect = dp
-            applied = null
+            appliedLevel = null
+            appliedGains = null
             val en = runCatching { dp.getEnabled() }.getOrDefault(false)
             DiagLog.log("DP", "挂载成功 session=0 bands=$bandCount enabled=$en")
             true
@@ -53,11 +55,14 @@ class DynamicsProcessingEngine {
         }
     }
 
-    /** @return 是否成功写入（同档位重复调用直接返回 true） */
+    /** @return 是否成功写入（档位与整条增益曲线都没变时直接返回 true） */
     @Synchronized
     fun apply(profile: TuningProfile): Boolean {
         val dp = effect ?: return false
-        if (applied == profile.level) return true
+        val sameAsApplied = appliedLevel == profile.level &&
+            appliedGains != null &&
+            appliedGains!!.contentEquals(profile.gainsDb)
+        if (sameAsApplied) return true
         return try {
             if (profile.level == Level.OFF) {
                 // 关 = 完全 bypass（关掉整个效果器）
@@ -71,14 +76,15 @@ class DynamicsProcessingEngine {
                     )
                 }
             }
-            applied = profile.level
-            // 读回校验：第 7 段（4.4–5.8 kHz）增益是否真的写进引擎
+            appliedLevel = profile.level
+            appliedGains = profile.gainsDb.copyOf()
+            // 读回校验：第 7 段（≈4k 频点）增益是否真的写进引擎
             val rb = runCatching { dp.getPreEqBandByChannelIndex(0, 7) }.getOrNull()
             val en = runCatching { dp.getEnabled() }.getOrDefault(false)
             val rbText = if (rb == null) "null" else String.format("%.2f", rb.gain)
             DiagLog.log(
                 "DP",
-                "apply=${profile.level.label} enabled=$en 读回band7=${rbText}dB(期望${profile.gainsDb[7]}dB)"
+                "apply=${profile.label} enabled=$en 读回band7=${rbText}dB(期望${profile.gainsDb[7]}dB)"
             )
             true
         } catch (t: Throwable) {
@@ -95,7 +101,8 @@ class DynamicsProcessingEngine {
         } catch (_: Throwable) {
         }
         effect = null
-        applied = null
+        appliedLevel = null
+        appliedGains = null
     }
 
     companion object {

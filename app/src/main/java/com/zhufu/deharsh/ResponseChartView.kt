@@ -62,10 +62,10 @@ class ResponseChartView @JvmOverloads constructor(
     private fun xFor(freq: Float, w: Float): Float =
         ((ln(freq.toDouble()) - logMin) / (logMax - logMin)).toFloat() * w
 
-    /** dB → y：+4 dB 在顶部，−6 dB 在底部 */
+    /** dB → y：+7 dB 在顶部，−8 dB 在底部（含音域特化的叠加增益） */
     private fun yFor(db: Float, h: Float): Float {
-        val top = 4f
-        val bottom = -6f
+        val top = 7f
+        val bottom = -8f
         val t = (top - db) / (top - bottom)
         return t.coerceIn(0f, 1f) * h
     }

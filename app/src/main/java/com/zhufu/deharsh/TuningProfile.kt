@@ -11,9 +11,15 @@ package com.zhufu.deharsh
  *   去刺耳修正: 4k 0 → -3（4–6k 往下拉）, 8k +1 → -1（8k 别过亮）, 16k +2 → +1（留一点空气感）
  *   得到基座:  +3, +1, 0, -2, -4, -4, -2, -3, -1, +1
  * 五档就是这条基座按 30% / 50% / 70% / 100% 缩放（关 = bypass）。
+ *
+ * 0.5.1 起支持「音域特化」Focus：在五档曲线之上，把某一音域（低/中/高）的频段 +3 dB、
+ * 另外两个音域的频段 −2 dB（低 = 31–250Hz，中 = 500–2k，高 = 4k–16k）。
  * 依据与出处见 docs/tuning-basis.md。
  */
-class TuningProfile(val level: Level, val gainsDb: FloatArray) {
+class TuningProfile(val level: Level, val gainsDb: FloatArray, val focus: Focus = Focus.NONE) {
+
+    val label: String
+        get() = if (focus == Focus.NONE) level.label else "${level.label}·${focus.label}特化"
 
     companion object {
         /**
@@ -33,12 +39,36 @@ class TuningProfile(val level: Level, val gainsDb: FloatArray) {
         private val LIGHT = floatArrayOf(1.5f, 0.5f, 0f, -1f, -2f, -2f, -1f, -1.5f, -0.5f, 0.5f)
         private val MEDIUM = floatArrayOf(2f, 1f, 0f, -1.5f, -3f, -3f, -1.5f, -2f, -1f, 1f)
 
-        fun of(level: Level): TuningProfile = when (level) {
-            Level.OFF -> TuningProfile(level, FloatArray(CUTOFFS.size))
-            Level.LIGHTER -> TuningProfile(level, LIGHTER)
-            Level.LIGHT -> TuningProfile(level, LIGHT)
-            Level.MEDIUM -> TuningProfile(level, MEDIUM)
-            Level.STRONG -> TuningProfile(level, BASE)
+        /** 音域分组（下标对应 CUTOFFS）：低 31–250、中 500–2k、高 4k–16k */
+        private const val LOW_END = 3
+        private const val MID_START = 4
+        private const val MID_END = 6
+
+        const val FOCUS_BOOST_DB = 3f
+        const val FOCUS_CUT_DB = -3f
+
+        fun of(level: Level, focus: Focus = Focus.NONE): TuningProfile {
+            val base = when (level) {
+                Level.OFF -> FloatArray(CUTOFFS.size)
+                Level.LIGHTER -> LIGHTER
+                Level.LIGHT -> LIGHT
+                Level.MEDIUM -> MEDIUM
+                Level.STRONG -> BASE
+            }
+            if (level == Level.OFF || focus == Focus.NONE) {
+                return TuningProfile(level, base.copyOf(), focus)
+            }
+            val out = base.copyOf()
+            for (i in out.indices) {
+                val target = when (focus) {
+                    Focus.LOW -> i <= LOW_END
+                    Focus.MID -> i in MID_START..MID_END
+                    Focus.HIGH -> i > MID_END
+                    Focus.NONE -> false
+                }
+                out[i] += if (target) FOCUS_BOOST_DB else FOCUS_CUT_DB
+            }
+            return TuningProfile(level, out, focus)
         }
     }
 }
