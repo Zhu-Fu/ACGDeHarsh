@@ -76,7 +76,7 @@ object DiagLog {
             "${info.versionName} (${info.versionCode})"
         }.getOrDefault("-")
         val sb = StringBuilder()
-        sb.appendLine("ACGDeHarsh 测试日志报告")
+        sb.appendLine("AutoEQ 测试日志报告")
         sb.appendLine("生成时间: ${reportTimeFmt.format(Date())}")
         sb.appendLine("设备: ${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})")
         sb.appendLine("系统: Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) / ${Build.DISPLAY}")

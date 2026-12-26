@@ -59,12 +59,55 @@ object TuningController {
         }
         if (track.key != currentTrack?.key) {
             currentTrack = track
-            val saved = LevelStore.get(context, track.key)
+            val saved = resolveLevel(context, track.key)
             currentLevel = saved
-            DiagLog.log("TRACK", "切歌: ${track.title} — ${track.artist} key=${track.key.take(8)} → 本地档位=${saved.label} 特化=${currentFocus.label}")
+            DiagLog.log("TRACK", "切歌: ${track.title} — ${track.artist} key=${track.key.take(8)} → 档位=${saved.label} 特化=${currentFocus.label} 按歌记忆=${GlobalSettings.rememberPerSong(context)}")
             apply(currentLevel)
             notifyListeners()
         }
+    }
+
+    /** 取这首歌该用的档位：按歌记忆开启时优先用已记录的，否则用全局默认档位 */
+    private fun resolveLevel(context: Context, trackKey: String?): Level {
+        val default = GlobalSettings.defaultLevel(context)
+        if (!GlobalSettings.rememberPerSong(context)) return default
+        if (trackKey == null) return default
+        return LevelStore.getOrNull(context, trackKey) ?: default
+    }
+
+    private fun resolveCurrent(context: Context): Level =
+        if (currentTrack == null) GlobalSettings.defaultLevel(context)
+        else resolveLevel(context, currentTrack?.key)
+
+    /**
+     * 全局设置变化（默认档位 / 按歌记忆开关）后重新计算并应用当前档位。
+     * 只改档位，不碰音域特化。
+     */
+    @Synchronized
+    fun reloadSettings(context: Context) {
+        val next = resolveCurrent(context)
+        currentLevel = next
+        DiagLog.log(
+            "SETTINGS",
+            "全局设置变更 → 默认档位=${GlobalSettings.defaultLevel(context).label} 按歌记忆=${GlobalSettings.rememberPerSong(context)} 当前档位=${next.label}"
+        )
+        apply(next)
+        notifyListeners()
+    }
+
+    /** 导入歌曲记忆后：从 SharedPreferences 重载音域特化与当前档位（不做自动切档） */
+    @Synchronized
+    fun reloadFromStore(context: Context) {
+        currentFocus = LevelStore.getFocus(context)
+        focusLoaded = true
+        val next = resolveCurrent(context)
+        currentLevel = next
+        DiagLog.log(
+            "IMPORT",
+            "从本地存储重载：档位=${next.label} 特化=${currentFocus.label} 按歌记忆=${GlobalSettings.rememberPerSong(context)}"
+        )
+        apply(next)
+        notifyListeners()
     }
 
     /** 用户点五档：立刻生效，并记到当前歌曲上（没识别到歌曲时只临时生效） */
@@ -72,9 +115,11 @@ object TuningController {
     fun setLevel(context: Context, level: Level) {
         currentLevel = level
         val track = currentTrack
-        if (track != null) {
+        if (track != null && GlobalSettings.rememberPerSong(context)) {
             LevelStore.set(context, track.key, level)
             DiagLog.log("LEVEL", "手动设为 ${level.label}（已记到歌曲「${track.title}」）")
+        } else if (track != null) {
+            DiagLog.log("LEVEL", "手动设为 ${level.label}（按歌记忆已关闭，不保存）")
         } else {
             DiagLog.log("LEVEL", "手动设为 ${level.label}（未识别到歌曲，临时生效不保存）")
         }
@@ -89,7 +134,10 @@ object TuningController {
         LevelStore.setFocus(context, focus)
         if (focus != Focus.NONE && currentLevel == Level.OFF) {
             currentLevel = Level.MEDIUM
-            currentTrack?.let { LevelStore.set(context, it.key, Level.MEDIUM) }
+            val track = currentTrack
+            if (track != null && GlobalSettings.rememberPerSong(context)) {
+                LevelStore.set(context, track.key, Level.MEDIUM)
+            }
             DiagLog.log("FOCUS", "音域特化=${focus.label}：档位为关，自动切到 中")
         } else {
             DiagLog.log("FOCUS", "音域特化=${focus.label}")

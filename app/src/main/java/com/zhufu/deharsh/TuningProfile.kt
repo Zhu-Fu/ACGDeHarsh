@@ -13,7 +13,7 @@ package com.zhufu.deharsh
  * 五档就是这条基座按 30% / 50% / 70% / 100% 缩放（关 = bypass）。
  *
  * 0.5.1 起支持「音域特化」Focus：在五档曲线之上，把某一音域（低/中/高）的频段 +3 dB、
- * 另外两个音域的频段 −2 dB（低 = 31–250Hz，中 = 500–2k，高 = 4k–16k）。
+ * 另外两个音域的频段 −3 dB（低 = 31–250Hz，中 = 500–2k，高 = 4k–16k）。
  * 依据与出处见 docs/tuning-basis.md。
  */
 class TuningProfile(val level: Level, val gainsDb: FloatArray, val focus: Focus = Focus.NONE) {

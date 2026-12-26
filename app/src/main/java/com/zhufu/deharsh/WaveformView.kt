@@ -27,10 +27,10 @@ class WaveformView @JvmOverloads constructor(
     private val cols = FloatArray(COLS)
     private val rect = RectF()
 
-    private val bg = Paint().apply { color = Color.parseColor("#11171D") }
-    private val mid = Paint().apply { color = Color.parseColor("#1E2932"); strokeWidth = 1f }
+    private val bg = Paint().apply { color = Color.parseColor("#F7FAFF") }
+    private val mid = Paint().apply { color = Color.parseColor("#D6E4F5"); strokeWidth = 1f }
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF7A45")
+        color = Color.parseColor("#2F7BE8")
     }
     private val barRectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -57,10 +57,10 @@ class WaveformView @JvmOverloads constructor(
         barPaint.shader = LinearGradient(
             0f, 0f, 0f, h.toFloat(),
             intArrayOf(
-                Color.parseColor("#FFC38A"),
-                Color.parseColor("#FF6A3D"),
-                Color.parseColor("#FF6A3D"),
-                Color.parseColor("#FFC38A")
+                Color.parseColor("#BBD8FB"),
+                Color.parseColor("#2F7BE8"),
+                Color.parseColor("#2F7BE8"),
+                Color.parseColor("#BBD8FB")
             ),
             floatArrayOf(0f, 0.45f, 0.55f, 1f),
             Shader.TileMode.CLAMP

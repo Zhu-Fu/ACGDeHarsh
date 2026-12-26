@@ -148,7 +148,7 @@ class PlaybackCaptureService : Service() {
             NotificationChannel(CHANNEL_ID, "系统音频频谱捕获", NotificationManager.IMPORTANCE_LOW)
         )
         val notif: Notification = Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("去刺耳调音")
+            .setContentTitle("AutoEQ")
             .setContentText("正在捕获系统音频画频谱（仅用于显示）")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .build()

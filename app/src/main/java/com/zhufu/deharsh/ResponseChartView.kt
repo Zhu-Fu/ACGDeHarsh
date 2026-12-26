@@ -14,8 +14,8 @@ import kotlin.math.ln
 /**
  * 调音前后频响对比图（静态曲线，按当前档位改）：
  * - 灰色虚线 = 调音前（0 dB 平直）
- * - 橙色实线 = 调音后（当前档位 PreEq 各段增益）
- * - 半透明橙区 = 3.8–7.2 kHz 齿音/刺耳高发区
+ * - 蓝色实线 = 调音后（当前档位 PreEq 各段增益）
+ * - 半透明蓝区 = 3.8–7.2 kHz 齿音/刺耳高发区
  * X 轴：20 Hz–20 kHz 对数；Y 轴：+4 dB（上）到 −6 dB（下）。
  */
 class ResponseChartView @JvmOverloads constructor(
@@ -27,23 +27,23 @@ class ResponseChartView @JvmOverloads constructor(
     private var level: Level = Level.OFF
     private var gains: FloatArray = FloatArray(TuningProfile.CUTOFFS.size)
 
-    private val bg = Paint().apply { color = Color.parseColor("#11171D") }
-    private val zone = Paint().apply { color = Color.parseColor("#26FF6A3D") }
-    private val grid = Paint().apply { color = Color.parseColor("#22313A"); strokeWidth = 1f }
+    private val bg = Paint().apply { color = Color.parseColor("#F7FAFF") }
+    private val zone = Paint().apply { color = Color.parseColor("#142F7BE8") }
+    private val grid = Paint().apply { color = Color.parseColor("#D9E7F7"); strokeWidth = 1f }
     private val before = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#9AA8B2")
+        color = Color.parseColor("#8FA3BC")
         strokeWidth = 2f
         style = Paint.Style.STROKE
         pathEffect = DashPathEffect(floatArrayOf(dp(7f), dp(5f)), 0f)
     }
     private val after = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF6A3D")
+        color = Color.parseColor("#2F7BE8")
         strokeWidth = 3f
         style = Paint.Style.STROKE
         strokeJoin = Paint.Join.ROUND
     }
     private val axisText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#8A9AA5")
+        color = Color.parseColor("#6B7F99")
         textSize = dp(10f)
     }
 
@@ -51,7 +51,7 @@ class ResponseChartView @JvmOverloads constructor(
     private val logMax = ln(20000.0)
 
     fun setProfile(profile: TuningProfile) {
-        if (profile.level == level) return
+        if (profile.level == level && profile.gainsDb.contentEquals(gains)) return
         level = profile.level
         gains = profile.gainsDb
         invalidate()

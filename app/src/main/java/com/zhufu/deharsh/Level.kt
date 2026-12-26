@@ -12,6 +12,8 @@ enum class Level(val id: String, val label: String) {
     STRONG("strong", "多");
 
     companion object {
-        fun fromId(id: String?): Level = values().firstOrNull { it.id == id } ?: OFF
+        fun fromIdOrNull(id: String?): Level? = values().firstOrNull { it.id == id }
+
+        fun fromId(id: String?): Level = fromIdOrNull(id) ?: OFF
     }
 }

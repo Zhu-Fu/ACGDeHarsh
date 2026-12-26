@@ -11,6 +11,8 @@ enum class Focus(val id: String, val label: String) {
     HIGH("high", "高频");
 
     companion object {
-        fun fromId(id: String?): Focus = values().firstOrNull { it.id == id } ?: NONE
+        fun fromIdOrNull(id: String?): Focus? = values().firstOrNull { it.id == id }
+
+        fun fromId(id: String?): Focus = fromIdOrNull(id) ?: NONE
     }
 }
